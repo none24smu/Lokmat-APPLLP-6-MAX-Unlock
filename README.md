@@ -26,14 +26,17 @@ Every patch is listed in [`patch.py`](patch.py).
 - macOS or Linux (tested on an Intel Mac)
 - A USB 2.0 port or adapter
 - Python 3, git, a C compiler, `adb` and libusb (`brew install libusb` or `sudo apt install libusb-1.0-0-dev`)
-- `fdl1-0x5000.bin` and `fdl2-0x9efffe00.bin` for the SL8541E
 
-The `fdl` files are the manufacturer's code, so they aren't included. Yours must match these SHA-256 hashes:
+The flashing files, `fdl1` and `fdl2`, come from the watch's firmware and are included in `stock/`.
 
-```
-d8af030b67820e97cc4196f785788c13b07995c8e5edbbe411a68a641ca0f7ee  fdl1-0x5000.bin
-b80df8670fed73209d367dbfe57df54313a66a3a69091dbb975deebd7b222307  fdl2-0x9efffe00.bin
-```
+## Entering BootROM mode
+
+The white button is power and the orange button is action.
+
+1. Shut the watch down.
+2. Hold the orange button and connect the watch to its charging dock.
+
+The screen stays black. The script continues on its own once it finds the watch.
 
 ## Unlock
 
@@ -43,9 +46,7 @@ b80df8670fed73209d367dbfe57df54313a66a3a69091dbb975deebd7b222307  fdl2-0x9efffe0
    ./build.sh
    ```
 
-2. Put both `fdl` files in `stock/`.
-
-3. Back up your boot partitions. Start the script, then put the watch in BootROM mode:
+2. Back up your boot partitions. Start the script, then put the watch in [BootROM mode](#entering-bootrom-mode):
 
    ```sh
    ./unlock.sh backup
@@ -53,15 +54,15 @@ b80df8670fed73209d367dbfe57df54313a66a3a69091dbb975deebd7b222307  fdl2-0x9efffe0
 
    Keep a copy of the `stock/` folder somewhere safe.
 
-4. Flash the unlock. Start the script, then enter BootROM mode again:
+3. Flash the unlock. Start the script, then enter BootROM mode again:
 
    ```sh
    ./unlock.sh flash
    ```
 
-   Don't unplug the watch until it restarts.
+   Leave the watch on the dock until it restarts.
 
-5. Once Android is up, check the result:
+4. Once Android is up, check the result:
 
    ```sh
    adb shell getprop ro.boot.flash.locked

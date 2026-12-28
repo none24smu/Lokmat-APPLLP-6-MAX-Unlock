@@ -1,4 +1,5 @@
-# Firmware is the manufacturer's code and is not distributed here
+# Your own backups stay local, only the flashing files are included
 *.bin
+!/stock/fdl*.bin
 /build/
 /spd_dump/
