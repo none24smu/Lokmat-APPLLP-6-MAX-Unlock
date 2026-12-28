@@ -1,0 +1,4 @@
+# Firmware is the manufacturer's code and is not distributed here
+*.bin
+/build/
+/spd_dump/

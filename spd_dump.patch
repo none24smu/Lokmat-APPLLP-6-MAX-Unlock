@@ -1,0 +1,77 @@
+--- a/spd_dump.c
++++ b/spd_dump.c
+@@ -342,6 +342,10 @@
+ 			ret = recv_type(io);
+ 		}
+ 		if (ret == BSL_REP_ACK || ret == BSL_REP_VER || ret == BSL_REP_VERIFY_ERROR) {
++			if (!fdl1_loaded && (ret != BSL_REP_VER || memcmp(io->raw_buf + 4, "SPRD3", 5))) {
++				if (ret == BSL_REP_VER) { DBG_LOG("BSL_REP_VER: "); print_string(stderr, io->raw_buf + 4, READ16_BE(io->raw_buf + 2)); }
++				ERR_EXIT("NOT_BOOTROM: reply 0x%02x is not SPRD3, nothing sent\n", ret);
++			}
+ 			if (ret == BSL_REP_VER) {
+ 				if (fdl1_loaded == 1) {
+ 					DBG_LOG("CHECK_BAUD FDL1\n");
+--- a/common.c
++++ b/common.c
+@@ -2073,6 +2073,43 @@
+ }
+ 
+ // 1 main written and _bak not written, 2 both written
++static int mo_same(const char *a, const char *b) {
++	FILE *x = fopen(a, "rb"), *y = fopen(b, "rb"); int c, d; long n = 0;
++	if (!x || !y) { if (x) fclose(x); if (y) fclose(y); return 0; }
++	do { c = fgetc(x); d = fgetc(y); n++; } while (c == d && c != EOF);
++	fclose(x); fclose(y); return c == d && n > 1;
++}
++static int mo_once(spdio_t *io, const char *name, const char *fn, unsigned step) {
++	char rb[80]; FILE *f = fopen(fn, "rb"); long len;
++	if (!f) return 0;
++	fseek(f, 0, SEEK_END); len = ftell(f); fclose(f);
++	snprintf(rb, sizeof(rb), "written-%s.bin", name); remove(rb);
++	load_partition(io, name, fn, step);
++	dump_partition(io, name, 0, len, rb, step);
++	return mo_same(fn, rb);
++}
++static int main_only_write(spdio_t *io, const char *name, const char *fn, unsigned step) {
++	int spl = !strcmp(name, "splloader");
++	if (!spl && strcmp(name, "uboot") && strcmp(name, "trustos")) ERR_EXIT("MAIN_ONLY: refusing %s\n", name);
++	DBG_LOG("MAIN_ONLY: writing %s, backup copy untouched\n", name);
++	if (mo_once(io, name, fn, step)) {
++		char bn[40], st[80], rb[80]; FILE *f; long len;
++		DBG_LOG("VERIFIED %s\n", name);
++		snprintf(bn, sizeof(bn), "%s_bak", name); snprintf(st, sizeof(st), "stock-%s.bin", name); snprintf(rb, sizeof(rb), "written-%s.bin", bn);
++		f = fopen(st, "rb"); if (!f) ERR_EXIT("STOPPED: no stock file for %s\n", bn);
++		fseek(f, 0, SEEK_END); len = ftell(f); fclose(f); remove(rb);
++		dump_partition(io, bn, 0, len, rb, step);
++		if (mo_same(st, rb)) { DBG_LOG("BACKUP STILL STOCK %s\n", bn); return 1; }
++		DBG_LOG("BACKUP CHANGED %s, putting stock back\n", bn);
++		if (mo_once(io, bn, st, step)) { DBG_LOG("BACKUP REPAIRED %s\n", bn); return 1; }
++		ERR_EXIT("STOPPED: backup %s is not stock\n", bn);
++	}
++	DBG_LOG("MISMATCH %s, putting stock back\n", name);
++	{ char st[80]; snprintf(st, sizeof(st), "stock-%s.bin", name);
++	  if (mo_once(io, name, st, step)) DBG_LOG("STOCK RESTORED %s\n", name); else DBG_LOG("STOCK RESTORE FAILED %s\n", name); }
++	ERR_EXIT("STOPPED: %s did not verify, nothing further written\n", name);
++	return 0;
++}
+ int load_partition_unify(spdio_t *io, const char *name, const char *fn, unsigned step) {
+ 	char name0[36], name1[36];
+ 	unsigned size0, size1;
+@@ -2087,6 +2124,7 @@
+ 		return 1;
+ 	}
+ 
++	return main_only_write(io, name, fn, step);
+ 	strcpy(name0, name);
+ 	if (strlen(name0) >= sizeof(name1) - 4) { load_partition(io, name0, fn, step); return 1; }
+ 	snprintf(name1, sizeof(name1), "%s_bak", name0);
+@@ -2558,7 +2596,8 @@
+ 	io->endp_in = endpoints[0];
+ 	io->endp_out = endpoints[1];
+ 	int ret = libusb_control_transfer(io->dev_handle, 0x21, 34, 0x601, 0, NULL, 0, io->timeout);
+-	if (ret < 0) ERR_EXIT("libusb_control_transfer failed : %s\n", libusb_error_name(ret));
++	if (ret < 0) DBG_LOG("libusb_control_transfer refused (%s), carrying on\n", libusb_error_name(ret));
++	else
+ 	DBG_LOG("libusb_control_transfer ok\n");
+ 	m_bOpened = 1;
+ }
